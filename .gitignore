@@ -1,2 +1,6 @@
 .venv/
 data/legal_text_embeddings.npy
+.venv/
+data/legal_text_embeddings.npy
+__pycache__/
+*.pyc
