@@ -1,0 +1,20 @@
+2025-10-28 12:53:25,083 - AFC is enabled with max remote calls: 10.
+2025-10-28 12:53:31,509 - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+2025-10-28 12:53:31,515 - {"timestamp": 1761636211.5154848, "user_query": "murder case ", "retrieved_context": ["Section 60 (Bharatiya-Nyaya-Sanhita-2023)", "Section 59 (Bharatiya-Nyaya-Sanhita-2023)", "Section 66 (Bharatiya-Nyaya-Sanhita-2023)"], "final_answer_length": 692}
+2025-10-28 12:58:42,245 - AFC is enabled with max remote calls: 10.
+2025-10-28 12:58:45,470 - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+2025-10-28 12:58:45,475 - {"timestamp": 1761636525.475395, "user_query": "someone stolen my phone", "retrieved_context": ["Section 259 (Bharatiya-Nyaya-Sanhita-2023)", "Section 272 (Bharatiya-Nyaya-Sanhita-2023)"], "final_answer_length": 106}
+2025-10-28 13:01:08,780 - AFC is enabled with max remote calls: 10.
+2025-10-28 13:01:12,310 - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+2025-10-28 13:01:12,315 - {"timestamp": 1761636672.315608, "user_query": "someone stolen my bike", "context_used": ["Section 259 (Bharatiya-Nyaya-Sanhita-2023)", "Section 272 (Bharatiya-Nyaya-Sanhita-2023)", "Section 90 (Bharatiya-Nyaya-Sanhita-2023)"], "response_length": 82}
+2025-10-28 13:23:29,862 - AFC is enabled with max remote calls: 10.
+2025-10-28 13:23:32,655 - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+2025-10-28 13:23:32,660 - {"timestamp": 1761638012.660326, "user_query": "someone stolen my bike", "context_used": ["Section 259 (Bharatiya-Nyaya-Sanhita-2023)", "Section 272 (Bharatiya-Nyaya-Sanhita-2023)", "Section 90 (Bharatiya-Nyaya-Sanhita-2023)"], "response_length": 82}
+
+[User Query] → someone stolen my bike
+[Bot Response] → No response
+
+[User Query] → someone stolen my bike
+[Bot Response] → No response
+{"query": "someone stolen my bike", "response": "No response"}
+{"query": "someone stole my bike", "response": "No response"}
