@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>⚖️ LegalBot</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="chat-container">
+    <div class="header">⚖️ LegalBot</div>
+
+    <div id="chat-box" class="chat-box">
+      <div class="bot-message">👩‍⚖️ Hi, I’m LegalBot. Ask me about the Bharatiya Nyaya Sanhita (BNS), 2023.</div>
+    </div>
+
+    <div class="input-area">
+      <input type="text" id="user-input" placeholder="Type your message..." />
+      <button id="send-btn">➤</button>
+    </div>
+  </div>
+
+  <script>
+    const chatBox = document.getElementById("chat-box");
+    const userInput = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+
+    function addMessage(message, sender) {
+      const messageDiv = document.createElement("div");
+      messageDiv.classList.add(sender === "user" ? "user-message" : "bot-message");
+      messageDiv.textContent = message;
+      chatBox.appendChild(messageDiv);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    sendBtn.addEventListener("click", () => {
+      const message = userInput.value.trim();
+      if (message === "") return;
+      addMessage(message, "user");
+      userInput.value = "";
+
+      fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      })
+        .then((res) => res.json())
+        .then((data) => addMessage(data.response, "bot"))
+        .catch(() => addMessage("⚠️ Error getting response.", "bot"));
+    });
+
+    userInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") sendBtn.click();
+    });
+  </script>
+</body>
+</html>
