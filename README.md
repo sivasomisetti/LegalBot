@@ -1,13 +1,60 @@
-# 🤖 AI-Based-Legal-Reference-and-Case-Retrieval- ⚖️
-### **The Intelligent Platform for Grounded Legal Research and Case Precedent Retrieval.**
+# ⚖️ LegalBot: AI-Powered Judiciary Reference System
 
-## 💡 Core Functionality: Retrieval-Augmented Generation (RAG)
+### An AI chatbot that helps users identify relevant Indian legal sections using natural language queries.
 
-The power of **AI-Based-Legal-Reference-and-Case-Retrieval-** lies in its use of Retrieval-Augmented Generation (RAG) to ensure accuracy and relevance, grounding responses in verifiable legal texts.
+---
 
-| Feature | Description | Impact for the User |
-| :--- | :--- | :--- |
-| **Case Retrieval (FAISS/Vector DB)** | Utilizes a specialized Vector Database (e.g., FAISS, Pinecone, or ChromaDB) for high-speed semantic search across the legal corpus. | Instantly finds the most relevant case law and statutes, saving hours of manual research time. |
-| **Grounded Referencing** | Generates answers by retrieving specific, verified excerpts from the legal knowledge base before generating the final text. | Dramatically reduces LLM "hallucinations" and provides responses that are trustworthy and traceable to the source. |
-| **Citation Output** | Responses include direct citations (e.g., **[Case Name, Statute Number, Date]**) for verification. | Enables the user to quickly verify the information and use it directly in their own legal work or research. |
-| **Knowledge Base** | Trained on a specialized corpus including **[Specify your data, e.g., US Code, Supreme Court Opinions, State Statutes of X]**. | Ensures domain-specific accuracy, delivering reference material that generic AI tools cannot match. |
+## 🧾 Overview
+
+**LegalBot** is an AI-powered system designed to assist users in finding legal sections from the **Indian Penal Code (IPC)**, **Code of Criminal Procedure (CrPC)**, and other acts.  
+Users can describe their legal issue in simple terms, and the chatbot analyzes the query, retrieves relevant sections, and provides clear, referenced answers.
+
+This project aims to simplify legal research for students, lawyers, and individuals by making legal information quick and easy to access.
+
+---
+
+## 🧠 Core Features
+
+- **Query Understanding:** Uses NLP to interpret user queries and classify them into legal categories.  
+- **Local Data Retrieval:** Extracts and searches legal documents (IPC, CrPC, etc.) stored locally.  
+- **Gemini AI Integration:** Uses the **Gemini API** to generate accurate and contextual legal responses.  
+- **User Interface:** Built with **Streamlit** for an interactive, chat-style experience.  
+- **Reference-Based Output:** Displays legal sections and short explanations directly linked to the query.
+
+---
+
+## 🗓️ Implementation Plan
+
+### Week 1–2: Query & Data Extraction  
+- Implement NLP-based query analysis.  
+- Extract legal sections from local documents using PDF parsing and text processing.  
+
+### Week 3–4: AI Integration  
+- Connect to **Gemini API** for contextual answer generation.  
+- Combine user queries with retrieved legal text for accurate output.  
+
+### Week 5: UI Development  
+- Develop a **Streamlit-based interface** for easy interaction and visualization.  
+---
+
+## 💡 Example Query
+
+**User:**  
+> "What is the punishment for theft in India?"
+
+**Bot:**  
+> *Section 378 defines theft and Section 379 prescribes the punishment — imprisonment up to 3 years or fine or both.*  
+> *(Source: Indian Penal Code, 1860)*
+
+---
+
+## 🚀 Future Scope
+
+- Support for multiple Indian languages.  
+- Integration of case law retrieval and judgments.  
+- Voice-based legal assistance.  
+- Smart search filters for faster query responses.
+
+---
+
+### ⚖️ “Simplifying access to Indian law through the power of AI.”
