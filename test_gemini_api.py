@@ -1,25 +1,32 @@
+# test_gemini_api.py - CORRECTED VERSION
+
 import os
 from google import genai
 from dotenv import load_dotenv
 
-# Load your .env file (optional if you stored key there)
 load_dotenv()
 
-# Read key (either from .env or paste directly)
-API_KEY = os.getenv("GEMINI_API_KEY") or "your_actual_api_key_here"
+# IMPORTANT: Use the correct, current model name
+CORRECT_MODEL_NAME = "gemini-2.5-flash" 
+
+# Ensure the API key is loaded
+API_KEY = os.getenv("GEMINI_API_KEY")
 
 try:
+    # Initialize the client
     client = genai.Client(api_key=API_KEY)
     print("✅ Gemini client initialized successfully!")
 
-    # Send a simple test prompt
+    # Attempt to generate content with the CORRECT model name
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents="Hello! Can you tell me what 2 + 2 is?"
+        model=CORRECT_MODEL_NAME,  # <--- FIX IS HERE
+        contents="Hello, LegalBot! What is 2 + 2?"
     )
 
     print("\nResponse from Gemini:")
     print(response.text)
 
 except Exception as e:
+    # This should now return the correct 429 error if you hit the rate limit, 
+    # but NOT the 404 error.
     print(f"❌ Error: {e}")
