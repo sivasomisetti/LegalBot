@@ -1,55 +1,43 @@
-# app.py
-# Final: Version R UI - NATIVE STREAMLIT SIDEBAR RE-IMPLEMENTED WITH ALL REQUESTED ELEMENTS AND CSS ALIGNMENTS
-
 import streamlit as st
 import os
 import json
 import numpy as np
 import time
-import random
-import base64
-import pandas as pd
-import streamlit.components.v1 as components
+from google import genai
+from sklearn.metrics.pairwise import cosine_similarity
 from typing import List, Dict, Tuple
 from dotenv import load_dotenv
 from sentence_transformers import SentenceTransformer
-from sklearn.metrics.pairwise import cosine_similarity
-
-# IMPORTANT: your DB manager import - keep as you had it
+import pandas as pd
 import db_manager as db
-
-# LLM client import (keep as you had it)
-try:
-    from google import genai
-except Exception:
-    genai = None
+import random # Needed for robust retry logic
+import streamlit.components.v1 as components # Needed for custom HTML/CSS/JS embedding
+import base64 # Needed for image encoding
 
 # ==============================================================
-# CONFIG
+# CONFIGURATION
 # ==============================================================
 load_dotenv()
-# Set initial_sidebar_state to 'expanded' to ensure it's open by default
-st.set_page_config(page_title="⚖️ LegalBot", layout="wide", initial_sidebar_state="expanded") # IMPORTANT: Set to expanded
+# Set Streamlit's default theme to dark for best results with custom CSS
+st.set_page_config(page_title="⚖️ LegalBot", layout="wide", initial_sidebar_state="expanded") # Restored initial_sidebar_state
 
-MODEL_NAME = "gemini-2.5-flash-lite"
+# Model selection - using flash-lite for resilience
+MODEL_NAME = 'gemini-2.5-flash-lite' 
 EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 VECTOR_DB_FILE = "legal_vector_db.json"
 NUM_RAG_RESULTS = 3
 
-# Try to initialize Gemini client (fail silently if missing)
+# Initialize Gemini client
 try:
     client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 except Exception:
     client = None
 
-# ==============================================================
-# File path to your robot image (confirmed by you)
-# ==============================================================
-ROBOT_LOCAL_PATH = "/Users/ajay/Desktop/chatbot/assets/robo.png"
+# Placeholder path for robot image (if used in the CSS/HTML)
+ROBOT_LOCAL_PATH = "/Users/ajay/Desktop/chatbot/assets/robo.png" 
 
-# Fallback: Encode image as base64 for reliable display in components.html
+# Utility function for base64 encoding images (required by the HTML snippet in show_auth_page)
 def image_to_data_uri(path: str) -> str:
-    """Converts a local image file to a Base64 data URI."""
     if not os.path.exists(path):
         return ""
     mime = "image/png"
@@ -59,17 +47,18 @@ def image_to_data_uri(path: str) -> str:
         enc = base64.b64encode(f.read()).decode("ascii")
     return f"data:{mime};base64,{enc}"
 
+
 # ==============================================================
-# GLOBAL CSS (Crucial for Layout and Styling) - Z-INDEX FIX APPLIED
+# PAGE STYLE (UPDATED & OPTIMIZED FOR DARK THEME)
 # ==============================================================
-st.markdown(
-    """
+st.markdown("""
 <style>
 /* Page gradient - FINAL CORRECTED DARK SCHEME */
 [data-testid="stAppViewContainer"] {
   background: linear-gradient(180deg,#000000 0%, #041428 45%, #000000 100%) !important;
   color: #EAF8FF !important;
 }
+[data-testid="stHeader"] { box-shadow: none !important; height: 0 !important; background-color: transparent; }
 
 /* Custom fixed background for animations */
 [data-testid="stAppViewContainer"]::before {
@@ -79,21 +68,19 @@ st.markdown(
     left: 0;
     width: 100%;
     height: 100%;
-    background: transparent; /* Gradient is on the main container now */
+    background: transparent; 
     z-index: -2; 
 }
 
-/* Hide Streamlit header (top bar) and toolbar - TEMPORARILY DISABLED for stability*/
-/* [data-testid="stHeader"] { visibility: hidden; height: 0; } */
-/* [data-testid="stToolbar"] { visibility: hidden; } */
-
-
-/* Make the actual sidebar look darker and blend better */
+/* Sidebar - Professional & Dark */
 [data-testid="stSidebar"] {
-    background-color: #041428 !important; /* Darker background for the sidebar */
-    padding-top: 20px; /* Add some padding at the top */
+    background-color: #041428 !important; 
+    padding-top: 20px; 
     min-width: 250px !important; 
+    border-right: 1px solid rgba(255,255,255,0.1);
 }
+[data-testid="stSidebar"] * { color: #F1F5F9 !important; }
+
 
 /* Style for buttons within the sidebar */
 [data-testid="stSidebar"] .stButton>button {
@@ -103,7 +90,7 @@ st.markdown(
     width: 100%;
     padding: 10px 15px !important;
     margin-bottom: 5px;
-    color: #EAF8FF !important; /* Ensure text color is visible */
+    color: #EAF8FF !important; 
     font-weight: 600 !important;
 }
 /* RESTORED: BUTTON HOVER EFFECT */
@@ -111,14 +98,17 @@ st.markdown(
     background: rgba(255,255,255,0.05) !important;
     box-shadow: 0 0 10px rgba(59, 130, 246, 0.3) !important; 
     transform: none !important;
+    -webkit-transform: none !important;
 }
 
 /* Style for primary button in sidebar */
-[data-testid="stSidebar"] .stButton[data-testid="st-cc-New Query"] > button {
-    background-color: #3b82f6 !important; /* Primary color for "New Query" */
+/* Note: Using CSS selectors based on the label, which is required for Streamlit custom styling */
+[data-testid="stSidebar"] .stButton button[kind="primary"] {
+    background-color: #3b82f6 !important; 
     color: white !important;
+    border-color: #3b82f6 !important; /* Ensure primary button border is set */
 }
-[data-testid="stSidebar"] .stButton[data-testid="st-cc-New Query"] > button:hover {
+[data-testid="stSidebar"] .stButton button[kind="primary"]:hover {
     background-color: #2563eb !important;
 }
 
@@ -147,102 +137,72 @@ div[data-testid="stHorizontalBlock"] > div > div > button:hover {
 
 /* Chat input specific styling */
 div.stChatInputContainer {
-    /* Set padding to push content up from the fixed chat bar */
     padding-top: 50px; 
 }
-/* Ensure expander header looks clean inside sidebar */
-[data-testid="stSidebar"] [data-testid="stExpander"] div[role="button"] {
-    background: transparent !important;
-    border: none !important;
-    margin-bottom: 5px;
-    padding: 0 5px 0 0;
-    color: #EAF8FF; /* Text color for expander header */
-}
-[data-testid="stSidebar"] [data-testid="stExpander"] div[role="button"] p {
-    font-weight: 700;
-    color: #93c5fd; /* Title for expander */
-}
 
-/* Styling for the Welcome message inside the sidebar (to separate it) */
-.sidebar-welcome {
-    font-size: 24px;
-    font-weight: 700;
-    margin-bottom: 20px;
-    color: #F7FEFF;
-    padding: 0 5px;
-}
 
-/* FIX: Ensure the main title is left-aligned and on one line */
-.main-content-title {
+/* Title alignment and position (Chat Interface) - PUSH TO TOP-LEFT FIX */
+.main-app-title {
     font-size: 38px;
     font-weight: 800;
+    margin-top: 0px !important; 
     margin-bottom: 20px;
-    text-align: left;
-    white-space: nowrap; /* Keep on one line */
-}
-
-/* --- START STAR BACKGROUND ANIMATION CSS --- */
-/* Base styles for particles container */
-.particles-container {
-    position: fixed;
-    top: 0;
-    left: 0;
+    text-align: left !important; 
+    padding-left: 0rem !important; 
     width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: -100 !important; /* AGGRESSIVE Z-INDEX FIX */
-    overflow: hidden; 
+}
+/* Ensure the Streamlit title container is also left-aligned */
+[data-testid="stVerticalBlock"] > [data-testid="stVerticalBlock"] > [data-testid="stVerticalBlock"] > div > h1 {
+    margin-top: 0px !important;
+    text-align: left !important;
 }
 
-/* Styles for individual particles (stars) */
-.particle {
-    position: absolute;
-    width: 2px;
-    height: 2px;
-    background: rgba(255, 255, 255, 0.6);
-    border-radius: 50%;
-    opacity: 0;
-    animation: moveParticle linear infinite;
-    box-shadow: 0 0 4px rgba(255, 255, 255, 0.7);
+
+/* --- CHAT INTERFACE BUTTON ANIMATIONS --- */
+/* For 'View Cited Sections' and 'Ask a Follow-up' */
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_view_refs"],
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_follow_up"] {
+    background: rgba(59, 130, 246, 0.15) !important; 
+    color: #93c5fd !important; 
+    border: 1px solid rgba(59, 130, 246, 0.4) !important;
+    transition: all 0.2s ease-in-out;
 }
 
-/* Keyframes definition for particle movement */
-@keyframes moveParticle {
-    0% {
-        opacity: 0;
-        transform: translate(0, 0);
-    }
-    10% {
-        opacity: 0.7;
-    }
-    90% {
-        opacity: 0.7;
-    }
-    100% {
-        opacity: 0;
-        transform: translate(var(--x-end), var(--y-end)); /* Uses CSS variables defined in Python */
-    }
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_view_refs"]:hover,
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_follow_up"]:hover {
+    background: rgba(59, 130, 246, 0.3) !important;
+    box-shadow: 0 0 12px rgba(59, 130, 246, 0.6) !important;
+    -webkit-transform: translateY(-2px); 
+    transform: translateY(-2px); 
 }
 
-/* Simple bubble effects (Optional, from previous code) */
-.bg-bubble {
-    position: absolute;
-    background: rgba(59, 130, 246, 0.1);
-    border-radius: 50%;
-    opacity: 0.2;
-    animation: pulse 15s ease-in-out infinite alternate;
-    filter: blur(20px);
-    z-index: -100 !important; /* AGGRESSIVE Z-INDEX FIX */
+/* For feedback buttons (👍, 👎) */
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_like"],
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_dislike"] {
+    background: rgba(255,255,255,0.05) !important;
+    color: #EAF8FF !important;
+    transition: all 0.2s ease-in-out;
 }
-.b1 { width: 300px; height: 300px; top: 10%; left: 5%; }
-.b2 { width: 450px; height: 450px; top: 60%; left: 80%; }
-.b3 { width: 200px; height: 200px; top: 70%; left: 15%; }
 
-@keyframes pulse {
-    from { transform: scale(0.9); opacity: 0.15; }
-    to { transform: scale(1.1); opacity: 0.25; }
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_like"]:hover,
+div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_dislike"]:hover {
+    background: rgba(255,255,255,0.15) !important;
+    box-shadow: 0 0 10px rgba(255,255,255,0.3) !important;
+    -webkit-transform: scale(1.1); 
+    transform: scale(1.1); 
 }
-/* --- END STAR BACKGROUND ANIMATION CSS --- */
+
+/* Robot Float Animation (assuming it uses an image, kept for CSS integrity) */
+@keyframes floatY { 
+    0% { transform: translateY(0px) scale(1) } 
+    50% { transform: translateY(-16px) scale(1.005) } 
+    100% { transform: translateY(0px) scale(1) } 
+}
+@-webkit-keyframes floatY { 
+    0% { -webkit-transform: translateY(0px) scale(1) } 
+    50% { -webkit-transform: translateY(-16px) scale(1.005) } 
+    100% { -webkit-transform: translateY(0px) scale(1) } 
+}
 
 </style>
 """,
@@ -250,7 +210,100 @@ div.stChatInputContainer {
 )
 
 # ==============================================================
-# DATABASE + EMBEDDINGS UTILITIES (unchanged behaviour)
+# GLOBAL PERSISTENT BACKGROUND ANIMATION (Embedded HTML + CSS)
+# ==============================================================
+# 1. Define the core animation CSS (must be applied to the components block)
+animation_css = """
+<style>
+.particles-container {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
+    z-index: -100 !important; overflow: hidden; 
+}
+.particle {
+    position: absolute; width: 2px; height: 2px; background: rgba(255, 255, 255, 0.6);
+    border-radius: 50%; opacity: 0; box-shadow: 0 0 4px rgba(255, 255, 255, 0.7);
+    animation: moveParticle linear infinite; -webkit-animation: moveParticle linear infinite;
+}
+.bg-bubble {
+    position: absolute; border-radius: 50%; opacity: 0.2; filter: blur(20px); z-index: -99 !important;
+    background: rgba(59, 130, 246, 0.1); 
+    animation: pulse 15s ease-in-out infinite alternate; -webkit-animation: pulse 15s ease-in-out infinite alternate;
+}
+.b1 { width: 300px; height: 300px; top: 10%; left: 5%; } .b2 { width: 450px; height: 450px; top: 60%; left: 80%; } .b3 { width: 200px; height: 200px; top: 70%; left: 15%; }
+
+@keyframes moveParticle {
+    0% {opacity: 0; transform: translate(0, 0);} 10% {opacity: 0.7;} 90% {opacity: 0.7;}
+    100% {opacity: 0; transform: translate(var(--x-end), var(--y-end));}
+}
+@-webkit-keyframes moveParticle {
+    0% {opacity: 0; -webkit-transform: translate(0, 0);} 10% {opacity: 0.7;} 90% {opacity: 0.7;}
+    100% {opacity: 0; -webkit-transform: translate(var(--x-end), var(--y-end));}
+}
+
+@keyframes pulse {
+    from { transform: scale(0.9); opacity: 0.15; } to { transform: scale(1.1); opacity: 0.25; }
+}
+@-webkit-keyframes pulse {
+    from { -webkit-transform: scale(0.9); opacity: 0.15; } to { -webkit-transform: scale(1.1); opacity: 0.25; }
+}
+</style>
+"""
+
+# 2. Define the dynamic parts (particles)
+bubble_html_content = '<div class="bg-bubble b1"></div><div class="bg-bubble b2"></div><div class="bg-bubble b3"></div>'
+particles_html_content = []
+num_particles = 150
+for i in range(num_particles):
+    start_x = random.randint(0, 100)
+    start_y = random.randint(0, 100)
+    end_x = random.randint(-80, 80)
+    end_y = random.randint(-80, 80)
+    duration = random.uniform(15, 30)
+    delay = random.uniform(0, 25)
+    particle_style = (
+        f"top: {start_y}%; left: {start_x}%; "
+        f"animation-duration: {duration:.2f}s; "
+        f"animation-delay: {delay:.2f}s; "
+        f"--x-end: {end_x}px; --y-end: {end_y}px;"
+    )
+    particles_html_content.append(f'<div class="particle" style="{particle_style}"></div>')
+
+particles_container_content = '<div class="particles-container">' + "".join(particles_html_content) + '</div>'
+
+# 3. Embed the persistent background once globally
+components.html(animation_css + bubble_html_content + particles_container_content, height=0, width=0)
+
+
+# ==============================================================
+# LLM UTILITY: GENERATE SUGGESTION FOR UPLOADED DOC
+# ==============================================================
+def generate_suggestion(content: str) -> str:
+    """
+    Uses the LLM to generate a suggested question based on the document content.
+    """
+    if client is None:
+        return "Suggest a question for the document."
+    
+    instruction = (
+        "Analyze the provided legal document content briefly (1-2 sentences). "
+        "Based on its topic, formulate a single, relevant, and concise question that a user "
+        "would likely ask LegalBot about the document. DO NOT answer the question. Only provide the question text."
+    )
+    
+    trimmed_content = content[:1500] 
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-flash", 
+            contents=f"{instruction}\n\nDocument Content:\n{trimmed_content}"
+        )
+        return response.text.strip().replace('"', '')
+    except Exception:
+        return "What is the key legal issue addressed in this uploaded document?"
+
+
+# ==============================================================
+# DATABASE + EMBEDDINGS UTILITIES (PREVIOUSLY DEFINED)
 # ==============================================================
 @st.cache_resource
 def load_vector_db():
@@ -334,52 +387,38 @@ def generate_llm_response(prompt: str, results: List[Tuple[str, str]]) -> str:
 # ==============================================================
 # Quick action & feedback helpers 
 # ==============================================================
-def handle_quick_action(action_type: str):
-    if action_type == "view_refs":
-        refs = st.session_state.get("last_references", [])
-        ref_list = ", ".join(f"Section {r}" for r in refs) if refs else "None."
-        st.session_state.messages.append({"role": "assistant", "content": f"**📚 Cited Sections:** {ref_list}"})
-    elif action_type == "follow_up":
-        st.session_state.messages.append({"role": "assistant", "content": "What follow-up question do you have?"})
-    elif action_type == "new_query":
-        st.session_state.messages = [{"role": "assistant", "content": "👩‍⚖️ New conversation started. Ask me anything about the Bharatiya Nyaya Sanhita."}]
-    
-    st.session_state.last_references = []
-    st.session_state.view_mode = "chat"
-    st.rerun() 
-
-
 def add_quick_action_buttons(key_prefix: str):
-    st.markdown('<div style="width:95%; margin-left:1.5rem;">', unsafe_allow_html=True)
+    st.markdown('<div style="width:95%; margin-left:1.5rem; display:flex; gap: 10px; margin-top: 10px;">', unsafe_allow_html=True)
     refs = st.session_state.get("last_references", [])
     if refs:
-        # Use simple st.button instead of columns for better styling control
-        col1, col2 = st.columns([0.2, 0.8])
-        with col1:
-            # UNIQUE KEY FIX
-            if st.button("View Cited Sections", key=f"{key_prefix}_view_refs"):
-                handle_quick_action("view_refs")
-        with col2:
-            # UNIQUE KEY FIX
-            if st.button("Ask a Follow-up", key=f"{key_prefix}_follow_up"):
-                handle_quick_action("follow_up")
+        if st.button("View Cited Sections", key=f"{key_prefix}_view_refs"):
+            handle_quick_action("view_refs")
+        if st.button("Ask a Follow-up", key=f"{key_prefix}_follow_up"):
+            handle_quick_action("follow_up")
     st.markdown('</div>', unsafe_allow_html=True)
 
 
 def add_feedback_buttons(username: str, user_q: str, bot_a: str, results: List, key_prefix: str):
-    st.markdown('<div style="width: 90%; float: left; clear: both; margin-left: 1.5rem; padding-bottom: 1rem;">', unsafe_allow_html=True)
-    fcols = st.columns([0.08, 0.08, 0.84])
-    with fcols[0]:
-        # UNIQUE KEY FIX
-        if st.button("👍", key=f"{key_prefix}_like"):
-            db.log_interaction(username, user_q, bot_a, results, rating=1)
-            st.toast("Thanks — feedback logged!", icon="✅")
-    with fcols[1]:
-        # UNIQUE KEY FIX
-        if st.button("👎", key=f"{key_prefix}_dislike"):
-            db.log_interaction(username, user_q, bot_a, results, rating=0)
-            st.toast("Feedback logged — we'll review.", icon="❌")
+    st.markdown('<div style="width: 90%; float: left; clear: both; margin-left: 1.5rem; padding-bottom: 1rem; display:flex; gap: 5px;">', unsafe_allow_html=True)
+    if st.button("👍", key=f"{key_prefix}_like"):
+        db.log_interaction(username, user_q, bot_a, results, rating=1)
+        st.toast("Thanks — feedback logged!", icon="✅")
+    if st.button("👎", key=f"{key_prefix}_dislike"):
+        db.log_interaction(username, user_q, bot_a, results, rating=0)
+        st.toast("Feedback logged — we'll review.", icon="❌")
     st.markdown('</div>', unsafe_allow_html=True)
+
+def handle_quick_action(action: str):
+    # This function needs to be defined for the buttons to work, even if it just reruns.
+    if action == "new_query":
+        if "messages" in st.session_state:
+            st.session_state.messages = []
+        st.session_state.view_mode = "chat"
+    elif action == "view_refs":
+        st.toast("Viewing references functionality not implemented yet!", icon="ℹ️")
+    elif action == "follow_up":
+        st.toast("Follow-up button clicked!", icon="💬")
+    st.rerun()
 
 # ==============================================================
 # Authentication Form Rendering Function
@@ -387,7 +426,6 @@ def add_feedback_buttons(username: str, user_q: str, bot_a: str, results: List, 
 def render_auth_form(default_mode: str):
     st.title("⚖️ LegalBot Authentication")
     
-    # Determine the default index based on the triggered mode
     default_index = 1 if default_mode == "register" else 0
     
     mode = st.radio("Select Mode:", ["🔐 Login", "👤 Register"], horizontal=True, index=default_index, key="auth_mode_radio")
@@ -409,7 +447,7 @@ def render_auth_form(default_mode: str):
                     st.error("User already exists.")
                 elif db.add_user(username, fullname, password):
                     st.success("Registered! Please login.")
-                    st.query_params['section'] = 'auth_login' # Switch to login view after successful registration
+                    st.query_params['section'] = 'auth_login' 
                     st.rerun()
                 else:
                     st.error("Registration failed. Check database logs.")
@@ -419,18 +457,16 @@ def render_auth_form(default_mode: str):
                     st.session_state.username = username
                     st.session_state.name = db.get_user(username)["name"]
                     
-                    # --- CRITICAL FIX: Clear the auth section parameter after successful login ---
                     if 'section' in st.query_params: 
                         st.query_params.pop('section')
                         
-                    st.rerun() # Takes user to main_app_interface
+                    st.rerun() 
                 else:
                     st.error("Invalid username or password.")
     
     with col_auth_btns[1]:
-        # Closes the auth view and returns to the home screen
         if st.button("Close", key="auth_close"):
-            st.query_params.pop('section', None) # Clear section parameter
+            st.query_params.pop('section', None) 
             st.rerun()
 
 
@@ -440,7 +476,6 @@ def render_auth_form(default_mode: str):
 def show_auth_page():
     
     # --- TOP NAVIGATION BAR (Stable Native Buttons) ---
-    # Col structure for alignment (4 functional nav links + 2 auth buttons)
     nav_col1, nav_col2, nav_col3, nav_col4, nav_col5 = st.columns([0.15, 0.15, 0.25, 0.25, 0.20])
 
     with nav_col1:
@@ -461,9 +496,7 @@ def show_auth_page():
             st.query_params['section'] = 'usecases'
             st.rerun()
 
-    # Login/Signup buttons are now handled with native buttons for stability
     with nav_col5:
-        # Use nested columns to position login/signup links right
         col_auth_links = st.columns([0.5, 0.5])
         with col_auth_links[0]:
             if st.button("Log In", key="nav_login"):
@@ -474,60 +507,31 @@ def show_auth_page():
                 st.query_params['section'] = 'auth_register'
                 st.rerun()
 
-    st.markdown("---") # Visual separator
+    st.markdown("---") 
 
-    # --- CONTENT RENDERING LOGIC ---
     query_params = st.query_params
     current_section = query_params.get('section', 'home')
 
-    # Handle Auth request by rendering the specific form function
     if current_section.startswith('auth_'):
-        mode = current_section.split('_')[1] # 'login' or 'register'
+        mode = current_section.split('_')[1] 
         st.markdown('<div class="section-container">', unsafe_allow_html=True)
         render_auth_form(mode)
         st.markdown('</div>', unsafe_allow_html=True)
-        return # *** CRITICAL: MUST return to prevent home/chat logic from running ***
+        return 
 
-    # Handle Feature/Home Rendering
     if current_section == "home":
-        # --- HOME SCREEN / HERO SECTION ---
+        # NOTE: The background particles are rendered GLOBALLY.
         
-        # RESTORED BACKGROUND ANIMATION
-        # Generate background particles/bubbles (needs to be done on every rerun)
-        bubble_html = '<div class="bg-bubble b1"></div><div class="bg-bubble b2"></div><div class="bg-bubble b3"></div>'
-        particles_html = []
-        num_particles = 150 # ENHANCED: More particles
-        for i in range(num_particles):
-            start_x = random.randint(0, 100)
-            start_y = random.randint(0, 100)
-            end_x = random.randint(-80, 80) # ENHANCED: Wider movement range
-            end_y = random.randint(-80, 80) # ENHANCED: Wider movement range
-            duration = random.uniform(15, 30) # ENHANCED: Slightly faster animation
-            delay = random.uniform(0, 25) # ENHANCED: Adjusted delay
-            particle_style = (
-                f"top: {start_y}%; left: {start_x}%; "
-                f"animation-duration: {duration:.2f}s; "
-                f"animation-delay: {delay:.2f}s; "
-                f"--x-end: {end_x}px; --y-end: {end_y}px;"
-            )
-            particles_html.append(f'<div class="particle" style="{particle_style}"></div>')
-        particles_container = '<div class="particles-container">' + "".join(particles_html) + '</div>'
-        
-        # *** THIS IS WHERE THE ANIMATION HTML IS INSERTED ***
-        # Inserting the particle HTML early in the page structure
-        st.markdown(bubble_html + particles_container, unsafe_allow_html=True)
-        # END RESTORED BACKGROUND ANIMATION
-
         left_col, right_col = st.columns([1.0, 0.9], gap="large")
 
         with left_col:
             st.markdown('<div class="hero-left">', unsafe_allow_html=True)
             st.markdown('<div class="h-title">AI-Powered<br/>Legal Assistant</div>', unsafe_allow_html=True)
-            st.markdown('<div class="h-desc">Ask questions, get legal information, and understand documents — all in seconds.</div>', unsafe_allow_html=True)
+            st.markdown('<div class="h-desc">✅ Ask questions, get legal information, and understand documents — all in seconds.</div>', unsafe_allow_html=True)
             st.markdown('<div class="features">', unsafe_allow_html=True)
-            st.markdown('<div class="feature-item">✔ Ask any legal question in simple language</div>', unsafe_allow_html=True)
-            st.markdown('<div class="feature-item">✔ Quickly get summaries of legal documents</div>', unsafe_allow_html=True)
-            st.markdown('<div class="feature-item">✔ Instantly gain insights powered by AI</div>', unsafe_allow_html=True)
+            st.markdown('<div class="feature-item">💬 Get simple answers to your legal questions.</div>', unsafe_allow_html=True)
+            st.markdown('<div class="feature-item">📊 Quickly summarize any legal document.</div>', unsafe_allow_html=True)
+            st.markdown('<div class="feature-item">🤖 Instant AI-powered legal insights.</div>', unsafe_allow_html=True)
             st.markdown('</div>', unsafe_allow_html=True)
 
             colA, colB = st.columns([0.3, 0.3])
@@ -545,26 +549,23 @@ def show_auth_page():
             img_data_uri = image_to_data_uri(ROBOT_LOCAL_PATH)
             img_url = img_data_uri
 
-            # Robot HTML with floatY animation (RESTORED)
+            # Robot HTML with floatY animation (Centered vertically)
             robot_html = f"""
             <div style="width:420px;height:520px;border-radius:18px;overflow:hidden;
                 background: linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.01));
                 box-shadow: 0 16px 48px rgba(2,6,30,0.6);
                 display:flex;align-items:center;justify-content:center;padding:12px;
-                transform: translateY(-60px);">
+                margin: auto; /* Center horizontally */
+                ">
                 
                 {"<div style='color:#dbeeff;text-align:center;padding:20px;'>Robot image not found<br>Place robo.png in assets folder</div>" if not img_url else f'<img src="{img_url}" style="max-width:92%; max-height:92%; object-fit:contain; display:block; transform-origin:center bottom; filter: drop-shadow(0 20px 40px rgba(6,20,60,0.45)); animation: floatY 4.8s ease-in-out infinite;" alt="LegalBot robot"/>'}
             </div>
-            <style>
-            @keyframes floatY {{ 0% {{ transform: translateY(0px) scale(1) }} 50% {{ transform: translateY(-16px) scale(1.005) }} 100% {{ transform: translateY(0px) scale(1) }} }}
-            </style>
             """
             components.html(robot_html, height=560, scrolling=False)
             
-        st.markdown('</div>', unsafe_allow_html=True) # Close hero div
+        st.markdown('</div>', unsafe_allow_html=True) 
         
     else:
-        # --- FEATURE/SOLUTION/USECASE SCREEN ---
         st.markdown('<div class="section-container">', unsafe_allow_html=True)
         
         if current_section == "features":
@@ -617,7 +618,7 @@ def show_auth_page():
                 <h4>Scenario: Corporate Compliance</h4>
                 <p>A business owner asks, "What are the new penalties for non-compliance with data privacy laws?" LegalBot retrieves and summarizes the specific penal provisions from the relevant code.</p>
             </div>
-            <div class="section-item">
+            <div the="section-item">
                 <h4>Scenario: Academic Research</h4>
                 <p>A student asks, "Compare the definition of 'thief' in the old IPC versus the new Bharatiya Nyaya Sanhita." LegalBot generates a comparative table or summary based on both legislative texts.</p>
             </div>
@@ -625,7 +626,6 @@ def show_auth_page():
             st.markdown(f'<p style="text-align:center;"><a href="?" style="color:#3b82f6; font-weight:700; text-decoration:none;">← Back to Home</a></p>', unsafe_allow_html=True)
 
         st.markdown('</div>', unsafe_allow_html=True)
-        # Final cleanup of URL parameter
         if 'section' in st.query_params:
              st.query_params.pop('section')
 
@@ -640,22 +640,17 @@ def main_app_interface():
     
     # 1. SIDEBAR CONTENT (Using native st.sidebar)
     with st.sidebar:
-        # A. WELCOME MESSAGE (Top of Sidebar)
         st.header(f"👋 Welcome, {name}") 
         
-        # B. USER DETAILS (Collapsible Section)
         with st.expander("👤 User Details", expanded=False):
-            # Using native st.write for robustness
             st.write(f'**Name:** {user_data.get("name", "N/A")}')
             st.write(f'**Email:** {username}')
             last_active = user_data.get("last_active", "N/A") 
             st.write(f'**Last Active:** {last_active}')
             
         
-        # C. AI WORKFLOW CONTROLS 
         st.subheader("💬 AI Legal Workflow") 
         
-        # Ensure buttons trigger state change and rerun
         if st.button("⚖️ Current Chat", key="current_chat_mode_sidebar", use_container_width=True):
             st.session_state.view_mode = "chat"
             st.rerun() 
@@ -667,12 +662,36 @@ def main_app_interface():
         if st.button("➕ New Query", key="new_query_mode_sidebar", type="primary", use_container_width=True):
             handle_quick_action("new_query")
 
-        # Document Upload Area
         st.markdown("---")
         st.subheader("🗂️ Document Vault") 
-        st.file_uploader("Upload File for Analysis", type=['pdf','docx','txt'], help="Limit 200MB per file")
-        
-        # Logout button at the bottom of the sidebar
+        uploaded_file = st.file_uploader(
+            "Upload File for Analysis", 
+            type=['pdf','docx','txt'], 
+            help="Limit 200MB per file", 
+            key="doc_vault_uploader" # Use a unique key
+        )
+
+        # --- NEW LOGIC: Process file and generate suggestion on change/upload ---
+        if uploaded_file is not None:
+            if st.session_state.get('last_uploaded_name') != uploaded_file.name:
+                try:
+                    doc_content = uploaded_file.read().decode("utf-8")
+                    st.session_state['uploaded_doc_content'] = doc_content
+                    st.session_state['last_uploaded_name'] = uploaded_file.name
+                    
+                    st.session_state['suggested_prompt'] = generate_suggestion(doc_content)
+                    st.info(f"File '{uploaded_file.name}' loaded. Suggested question is ready.")
+                    st.rerun()
+                except Exception:
+                    st.error("Could not read file. Ensure it is a text-compatible format.")
+                    st.session_state['uploaded_doc_content'] = None
+            
+        else:
+            st.session_state['uploaded_doc_content'] = None
+            st.session_state['last_uploaded_name'] = None
+            st.session_state['suggested_prompt'] = None
+        # --- END NEW LOGIC ---
+
         st.markdown("---")
         if st.button("🚪 Logout", key="logout_sidebar_bottom", use_container_width=True):
             st.session_state.authenticated = False
@@ -682,17 +701,14 @@ def main_app_interface():
 
     # 2. MAIN CONTENT AREA (Title, Chat, Input)
     
-    # Header Row: Title Center
-    title_col1, title_col2, title_col3 = st.columns([0.15, 0.70, 0.15])
+    # Header Row: Title (ADJUSTED FOR TOP-LEFT ALIGNMENT)
+    title_col1, title_col2 = st.columns([0.05, 0.95])
     
     with title_col2:
-        st.markdown('<div style="text-align: center; margin-top: 5px;">', unsafe_allow_html=True)
-        st.title("⚖️ LegalBot: AI-Powered Reference System")
-        st.markdown('</div>', unsafe_allow_html=True)
+        st.markdown('<div class="main-app-title">⚖️ LegalBot: AI-Powered Reference System</div>', unsafe_allow_html=True)
 
-    st.markdown("---") # Visual separator
+    st.markdown("---") 
     
-    # Initialize state variables
     db_data = load_vector_db()
     if "view_mode" not in st.session_state:
         st.session_state.view_mode = "chat"
@@ -706,21 +722,63 @@ def main_app_interface():
         conn = db.create_connection()
         if conn:
             try:
-                # Retrieve and format history
-                df = pd.read_sql("SELECT timestamp, user_query, bot_response, rating FROM feedback WHERE username = ? ORDER BY timestamp DESC", conn,
-                                 params=(username,))
-                
+                df = pd.read_sql(
+                    """
+SELECT
+    timestamp,
+    query,
+    response_snippet,
+    retrieved_sections,
+    rating
+FROM feedback
+WHERE username = ?
+ORDER BY timestamp DESC
+""",
+                    con=conn,
+                    params=(username,)
+                )
+
                 if df.empty:
                     st.info("You haven't logged any interactions yet.")
                 else:
-                    df['Timestamp'] = pd.to_datetime(df['timestamp']).dt.strftime('%Y-%m-%d %H:%M')
-                    df['Rating'] = df['rating'].apply(lambda x: '👍' if x == 1 else ('👎' if x == 0 else 'N/A'))
-                    df.rename(columns={'user_query': 'Question', 'bot_response': 'Bot Answer'}, inplace=True)
-                    st.dataframe(df[['Timestamp', 'Question', 'Bot Answer', 'Rating']], use_container_width=True)
+
+                    def parse_sections(json_str):
+                        if not json_str:
+                            return "N/A"
+                        try:
+                            data = json.loads(json_str)
+                            if not data:
+                                return "N/A"
+                            out = []
+                            for item in data:
+                                if isinstance(item, str):
+                                    out.append(item)
+                                elif isinstance(item, (list, tuple)) and len(item) > 0:
+                                    out.append(str(item[0]))
+                                elif isinstance(item, dict) and "section_number" in item:
+                                    out.append(str(item["section_number"]))
+                            return ", ".join(out) if out else "N/A"
+                        except:
+                            return "N/A"
+
+                    df["Time"] = pd.to_datetime(df["timestamp"]).dt.strftime("%Y-%m-%d %H:%M")
+                    df["User Query"] = df["query"].astype(str).str.slice(0, 120) + "..."
+                    df["Bot Response"] = df["response_snippet"].astype(str).str.slice(0, 120) + "..."
+                    df["Relevant Sections"] = df["retrieved_sections"].apply(parse_sections)
+                    df["Rating"] = df["rating"].apply(
+                        lambda x: "👍 Helpful" if x == 1 else ("👎 Needs Review" if x == 0 else "N/A")
+                    )
+
+                    st.dataframe(
+                        df[["Time", "User Query", "Bot Response", "Relevant Sections", "Rating"]],
+                        use_container_width=True
+                    )
+
             except Exception as e:
                 st.error(f"Could not load history: {e}")
             finally:
-                 conn.close()
+                conn.close()
+
         
     else: # st.session_state.view_mode == "chat"
         # Chat interface
@@ -735,9 +793,7 @@ def main_app_interface():
             else:
                 st.markdown(f"<div style='text-align:left; margin:8px 0;'><b>LegalBot:</b> {msg['content']}</div>", unsafe_allow_html=True)
                 
-                # *** DUPLICATE KEY FIX: Only show buttons for the last message AND if it's not the first-ever message (i > 0) ***
                 if i == len(st.session_state.messages) - 1 and i > 0:
-                    # Check if the preceding message was a user query (standard flow)
                     if st.session_state.messages[i - 1]['role'] == 'user':
                         user_q = st.session_state.messages[i - 1]['content'] 
                         full_bot_a = msg['content']
@@ -746,48 +802,70 @@ def main_app_interface():
                         add_quick_action_buttons(key_prefix)
                         add_feedback_buttons(username, user_q, full_bot_a, references, key_prefix)
                         
-                        # Clear references state after they are used
                         st.session_state.last_references = [] 
 
         st.markdown('</div>', unsafe_allow_html=True)
 
-        # Note: The CSS at the top manages the vertical spacing for the chat input.
-        prompt = st.chat_input("Type your legal question here...")
+        # --- FIX: Display suggestion above the input field (Not inside the placeholder) ---
+        if st.session_state.get('suggested_prompt'):
+            st.markdown(f"""
+                <div style="padding: 10px; margin-bottom: 15px; border-radius: 8px; background: rgba(59, 130, 246, 0.15); color: #93c5fd; font-weight: 600;">
+                    💡 Suggestion: {st.session_state['suggested_prompt']}
+                </div>
+                """, unsafe_allow_html=True)
+            
+        placeholder_text = "Type your legal question here..."
+        
+        prompt = st.chat_input(placeholder_text)
         if prompt:
-            # Re-initialize references state
             st.session_state.last_references = []
             st.session_state.messages.append({"role": "user", "content": prompt})
-            with st.spinner("Analyzing legal statutes..."):
+            
+            # --- MODIFIED LOGIC: Combine RAG with Uploaded Document Context ---
+            doc_context = ""
+            full_prompt = prompt
+            
+            if st.session_state.get('uploaded_doc_content'):
+                uploaded_text = st.session_state['uploaded_doc_content']
+                doc_context = (
+                    "\n\n***ADDITIONAL REFERENCE DOCUMENT CONTENT***:\n"
+                    f"{uploaded_text}\n"
+                    "******************************\n"
+                )
+                full_prompt = (
+                    f"Using the provided legal context AND the additional reference document, "
+                    f"answer the following question: {prompt}"
+                )
+            # --- END MODIFIED LOGIC ---
+
+            with st.spinner("Analyzing legal statutes and document..."):
                 results = search_relevant_sections_semantic(prompt, db_data)
-                response = generate_llm_response(prompt, results)
+                
+                response = generate_llm_response(full_prompt + doc_context, results) 
+                
                 st.session_state.messages.append({"role": "assistant", "content": response})
                 
-                # Log interaction with the references list
+                # Use 'prompt' for user_q when logging
                 db.log_interaction(username, prompt, response, [s for s, _ in results])
                 st.rerun()
 
 # ==============================================================
 # ENTRY POINT
-# ==============================================================
+#==============================================================
 if __name__ == "__main__":
-    # Ensure DB exists
-    if not os.path.exists(getattr(db, "DATABASE_FILE", "chatbot_feedback.db")):
+    db_file_name = getattr(db, "DATABASE_FILE", "user_feedback.db")
+    
+    # Check if the database file exists based on the name defined in db_manager.py
+    if not os.path.exists(db_file_name):
         conn = db.create_connection()
         if conn:
             db.create_tables(conn)
             conn.close()
 
-    # Determine authentication status
     if "authenticated" not in st.session_state:
         st.session_state.authenticated = False
-        
-    # Initialize view mode if missing
-    if "view_mode" not in st.session_state:
-        st.session_state.view_mode = "chat"
 
     if not st.session_state.authenticated:
-        # User is NOT authenticated -> show Public/Auth page ONLY.
         show_auth_page()
     else:
-        # User IS authenticated -> show Main App interface with sidebar.
         main_app_interface()
