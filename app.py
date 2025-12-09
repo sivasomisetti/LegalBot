@@ -10,22 +10,23 @@ from dotenv import load_dotenv
 from sentence_transformers import SentenceTransformer
 import pandas as pd
 import db_manager as db
-import random # Needed for robust retry logic
-import streamlit.components.v1 as components # Needed for custom HTML/CSS/JS embedding
-import base64 # Needed for image encoding
+import random
+import streamlit.components.v1 as components
+import base64
 
 # ==============================================================
 # CONFIGURATION
 # ==============================================================
 load_dotenv()
 # Set Streamlit's default theme to dark for best results with custom CSS
-st.set_page_config(page_title="⚖️ LegalBot", layout="wide", initial_sidebar_state="expanded") # Restored initial_sidebar_state
+st.set_page_config(page_title="⚖️ LegalBot", layout="wide", initial_sidebar_state="expanded")
 
 # Model selection - using flash-lite for resilience
 MODEL_NAME = 'gemini-2.5-flash-lite' 
 EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 VECTOR_DB_FILE = "legal_vector_db.json"
 NUM_RAG_RESULTS = 3
+IDLE_TIMEOUT_SECONDS = 3600  # 60 minutes * 60 seconds
 
 # Initialize Gemini client
 try:
@@ -49,7 +50,7 @@ def image_to_data_uri(path: str) -> str:
 
 
 # ==============================================================
-# PAGE STYLE (UPDATED & OPTIMIZED FOR DARK THEME)
+# PAGE STYLE (Optimized for Dark Theme)
 # ==============================================================
 st.markdown("""
 <style>
@@ -59,18 +60,6 @@ st.markdown("""
   color: #EAF8FF !important;
 }
 [data-testid="stHeader"] { box-shadow: none !important; height: 0 !important; background-color: transparent; }
-
-/* Custom fixed background for animations */
-[data-testid="stAppViewContainer"]::before {
-    content: '';
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: transparent; 
-    z-index: -2; 
-}
 
 /* Sidebar - Professional & Dark */
 [data-testid="stSidebar"] {
@@ -93,7 +82,6 @@ st.markdown("""
     color: #EAF8FF !important; 
     font-weight: 600 !important;
 }
-/* RESTORED: BUTTON HOVER EFFECT */
 [data-testid="stSidebar"] .stButton>button:hover {
     background: rgba(255,255,255,0.05) !important;
     box-shadow: 0 0 10px rgba(59, 130, 246, 0.3) !important; 
@@ -102,46 +90,17 @@ st.markdown("""
 }
 
 /* Style for primary button in sidebar */
-/* Note: Using CSS selectors based on the label, which is required for Streamlit custom styling */
 [data-testid="stSidebar"] .stButton button[kind="primary"] {
     background-color: #3b82f6 !important; 
     color: white !important;
-    border-color: #3b82f6 !important; /* Ensure primary button border is set */
+    border-color: #3b82f6 !important;
 }
 [data-testid="stSidebar"] .stButton button[kind="primary"]:hover {
     background-color: #2563eb !important;
 }
 
 
-/* General Content Styles */
-.nav-link { color: rgba(230,250,255,0.9); text-decoration:none; font-weight:700; padding:6px 10px; border-radius:8px; cursor:pointer; }
-.hero-left { color:#F7FEFF; }
-.h-title { font-size:56px; font-weight:800; margin:0; line-height:1.02; letter-spacing:-0.6px; }
-
-
-/* Custom Nav Button Styles (Public View) */
-div[data-testid="stHorizontalBlock"] > div > div > button {
-    background: rgba(255,255,255,0.03) !important;
-    color: #EAF8FF !important;
-    padding:8px 12px !important;
-    border-radius:10px !important;
-    border:1px solid rgba(255,255,255,0.04) !important;
-    font-weight:700 !important;
-    transition: all 0.2s ease-in-out;
-}
-div[data-testid="stHorizontalBlock"] > div > div > button:hover { 
-    transform: translateY(-2px); 
-    box-shadow: 0 0 15px rgba(59, 130, 246, 0.5) !important; 
-}
-
-
-/* Chat input specific styling */
-div.stChatInputContainer {
-    padding-top: 50px; 
-}
-
-
-/* Title alignment and position (Chat Interface) - PUSH TO TOP-LEFT FIX */
+/* Title alignment and position (Chat Interface) */
 .main-app-title {
     font-size: 38px;
     font-weight: 800;
@@ -151,12 +110,6 @@ div.stChatInputContainer {
     padding-left: 0rem !important; 
     width: 100%;
 }
-/* Ensure the Streamlit title container is also left-aligned */
-[data-testid="stVerticalBlock"] > [data-testid="stVerticalBlock"] > [data-testid="stVerticalBlock"] > div > h1 {
-    margin-top: 0px !important;
-    text-align: left !important;
-}
-
 
 /* --- CHAT INTERFACE BUTTON ANIMATIONS --- */
 /* For 'View Cited Sections' and 'Ask a Follow-up' */
@@ -191,28 +144,12 @@ div[data-testid*="stHorizontalBlock"] > div > div > button[data-testid*="_dislik
     -webkit-transform: scale(1.1); 
     transform: scale(1.1); 
 }
-
-/* Robot Float Animation (assuming it uses an image, kept for CSS integrity) */
-@keyframes floatY { 
-    0% { transform: translateY(0px) scale(1) } 
-    50% { transform: translateY(-16px) scale(1.005) } 
-    100% { transform: translateY(0px) scale(1) } 
-}
-@-webkit-keyframes floatY { 
-    0% { -webkit-transform: translateY(0px) scale(1) } 
-    50% { -webkit-transform: translateY(-16px) scale(1.005) } 
-    100% { -webkit-transform: translateY(0px) scale(1) } 
-}
-
 </style>
 """,
     unsafe_allow_html=True,
 )
 
-# ==============================================================
-# GLOBAL PERSISTENT BACKGROUND ANIMATION (Embedded HTML + CSS)
-# ==============================================================
-# 1. Define the core animation CSS (must be applied to the components block)
+# 3. Embed the persistent background once globally (Retained for visual appeal)
 animation_css = """
 <style>
 .particles-container {
@@ -275,8 +212,38 @@ components.html(animation_css + bubble_html_content + particles_container_conten
 
 
 # ==============================================================
+# SESSION AND LOGOUT MANAGEMENT (FIX)
+# ==============================================================
+def check_session_timeout():
+    if st.session_state.get('authenticated', False):
+        last_active = st.session_state.get('last_active_time', time.time())
+        idle_time = time.time() - last_active
+        
+        if idle_time > IDLE_TIMEOUT_SECONDS:
+            st.session_state.authenticated = False
+            st.session_state.clear()
+            st.warning("Session timed out due to 60 minutes of inactivity. Please log in again.")
+            st.rerun()
+        else:
+            # Update last active time on every run/refresh
+            st.session_state.last_active_time = time.time()
+            
+            # **FIX:** Ensure user data needed for display persists after refresh
+            # This prevents instant logout as long as 'authenticated' is True
+            if 'username' not in st.session_state or 'name' not in st.session_state:
+                 user = db.get_user(st.session_state.get('username'))
+                 if user:
+                     st.session_state.name = user['name']
+                 else:
+                     st.session_state.authenticated = False
+                     st.session_state.clear()
+                     st.rerun()
+
+
+# ==============================================================
 # LLM UTILITY: GENERATE SUGGESTION FOR UPLOADED DOC
 # ==============================================================
+# (Content remains the same as user provided)
 def generate_suggestion(content: str) -> str:
     """
     Uses the LLM to generate a suggested question based on the document content.
@@ -303,7 +270,7 @@ def generate_suggestion(content: str) -> str:
 
 
 # ==============================================================
-# DATABASE + EMBEDDINGS UTILITIES (PREVIOUSLY DEFINED)
+# DATABASE + EMBEDDINGS UTILITIES
 # ==============================================================
 @st.cache_resource
 def load_vector_db():
@@ -409,10 +376,13 @@ def add_feedback_buttons(username: str, user_q: str, bot_a: str, results: List, 
     st.markdown('</div>', unsafe_allow_html=True)
 
 def handle_quick_action(action: str):
-    # This function needs to be defined for the buttons to work, even if it just reruns.
     if action == "new_query":
         if "messages" in st.session_state:
             st.session_state.messages = []
+        # Clear document session states as well when starting a new query
+        st.session_state.uploaded_file_data = None
+        st.session_state.uploaded_file_name = None
+        st.session_state.suggested_prompt = None
         st.session_state.view_mode = "chat"
     elif action == "view_refs":
         st.toast("Viewing references functionality not implemented yet!", icon="ℹ️")
@@ -423,6 +393,7 @@ def handle_quick_action(action: str):
 # ==============================================================
 # Authentication Form Rendering Function
 # ==============================================================
+# (Content remains the same as user provided)
 def render_auth_form(default_mode: str):
     st.title("⚖️ LegalBot Authentication")
     
@@ -456,6 +427,7 @@ def render_auth_form(default_mode: str):
                     st.session_state.authenticated = True
                     st.session_state.username = username
                     st.session_state.name = db.get_user(username)["name"]
+                    st.session_state.last_active_time = time.time() # Start timer on successful login
                     
                     if 'section' in st.query_params: 
                         st.query_params.pop('section')
@@ -473,6 +445,7 @@ def render_auth_form(default_mode: str):
 # ==============================================================
 # MAIN PAGE RENDERING (Home/Features/Solutions - Public View)
 # ==============================================================
+# (Content remains the same as user provided, only the auth check is fixed in the flow)
 def show_auth_page():
     
     # --- TOP NAVIGATION BAR (Stable Native Buttons) ---
@@ -520,7 +493,6 @@ def show_auth_page():
         return 
 
     if current_section == "home":
-        # NOTE: The background particles are rendered GLOBALLY.
         
         left_col, right_col = st.columns([1.0, 0.9], gap="large")
 
@@ -555,7 +527,7 @@ def show_auth_page():
                 background: linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.01));
                 box-shadow: 0 16px 48px rgba(2,6,30,0.6);
                 display:flex;align-items:center;justify-content:center;padding:12px;
-                margin: auto; /* Center horizontally */
+                margin: auto;
                 ">
                 
                 {"<div style='color:#dbeeff;text-align:center;padding:20px;'>Robot image not found<br>Place robo.png in assets folder</div>" if not img_url else f'<img src="{img_url}" style="max-width:92%; max-height:92%; object-fit:contain; display:block; transform-origin:center bottom; filter: drop-shadow(0 20px 40px rgba(6,20,60,0.45)); animation: floatY 4.8s ease-in-out infinite;" alt="LegalBot robot"/>'}
@@ -634,6 +606,10 @@ def show_auth_page():
 # MAIN APP INTERFACE (chat + profile panel) 
 # ==============================================================
 def main_app_interface():
+    # --- Session Timeout Check ---
+    check_session_timeout()
+    # --- End Session Timeout Check ---
+    
     username = st.session_state.get("username", "Unknown")
     name = st.session_state.get("name", username)
     user_data = db.get_user(username)
@@ -664,33 +640,46 @@ def main_app_interface():
 
         st.markdown("---")
         st.subheader("🗂️ Document Vault") 
+        
+        # --- DOCUMENT UPLOADER FIX ---
         uploaded_file = st.file_uploader(
             "Upload File for Analysis", 
             type=['pdf','docx','txt'], 
             help="Limit 200MB per file", 
-            key="doc_vault_uploader" # Use a unique key
+            key="doc_vault_uploader"
         )
-
-        # --- NEW LOGIC: Process file and generate suggestion on change/upload ---
+        
+        # FIX: Check if a NEW file was uploaded or if the session state is empty
         if uploaded_file is not None:
-            if st.session_state.get('last_uploaded_name') != uploaded_file.name:
+            # Check if the file is new or if content was lost on refresh
+            if st.session_state.get('uploaded_file_name') != uploaded_file.name or \
+               st.session_state.get('uploaded_file_data') is None:
+                
+                # Store the file data and name in session state (File reading fix)
                 try:
-                    doc_content = uploaded_file.read().decode("utf-8")
-                    st.session_state['uploaded_doc_content'] = doc_content
-                    st.session_state['last_uploaded_name'] = uploaded_file.name
+                    # Read content as bytes, then decode if needed (Streamlit handles file contents consistently)
+                    file_bytes = uploaded_file.read()
                     
-                    st.session_state['suggested_prompt'] = generate_suggestion(doc_content)
-                    st.info(f"File '{uploaded_file.name}' loaded. Suggested question is ready.")
+                    # Store bytes or string representation needed for LLM
+                    st.session_state.uploaded_file_data = file_bytes.decode("utf-8") 
+                    st.session_state.uploaded_file_name = uploaded_file.name
+                    
+                    # Generate suggestion based on the content
+                    st.session_state.suggested_prompt = generate_suggestion(st.session_state.uploaded_file_data)
+                    st.info(f"File '{uploaded_file.name}' loaded. Suggested question ready.")
                     st.rerun()
-                except Exception:
-                    st.error("Could not read file. Ensure it is a text-compatible format.")
-                    st.session_state['uploaded_doc_content'] = None
-            
+                except Exception as e:
+                    st.error(f"Could not read file: {e}")
+                    st.session_state.uploaded_file_data = None
+                    st.session_state.uploaded_file_name = None
+                    
+        # Display current uploaded file status
+        if st.session_state.get('uploaded_file_name'):
+             st.success(f"File loaded: {st.session_state.uploaded_file_name}")
         else:
-            st.session_state['uploaded_doc_content'] = None
-            st.session_state['last_uploaded_name'] = None
-            st.session_state['suggested_prompt'] = None
-        # --- END NEW LOGIC ---
+             st.info("No file currently loaded for RAG.")
+
+        # --- END DOCUMENT UPLOADER FIX ---
 
         st.markdown("---")
         if st.button("🚪 Logout", key="logout_sidebar_bottom", use_container_width=True):
@@ -701,7 +690,7 @@ def main_app_interface():
 
     # 2. MAIN CONTENT AREA (Title, Chat, Input)
     
-    # Header Row: Title (ADJUSTED FOR TOP-LEFT ALIGNMENT)
+    # Header Row: Title
     title_col1, title_col2 = st.columns([0.05, 0.95])
     
     with title_col2:
@@ -746,9 +735,11 @@ ORDER BY timestamp DESC
                         if not json_str:
                             return "N/A"
                         try:
-                            data = json.loads(json_str)
-                            if not data:
-                                return "N/A"
+                            # Handling different formats that might have been stored
+                            data = json.loads(json_str) 
+                            if not isinstance(data, list):
+                                return "N/A" # Skip if format is not list
+                            
                             out = []
                             for item in data:
                                 if isinstance(item, str):
@@ -759,7 +750,8 @@ ORDER BY timestamp DESC
                                     out.append(str(item["section_number"]))
                             return ", ".join(out) if out else "N/A"
                         except:
-                            return "N/A"
+                            # Fallback if parsing fails (e.g., malformed JSON)
+                            return json_str 
 
                     df["Time"] = pd.to_datetime(df["timestamp"]).dt.strftime("%Y-%m-%d %H:%M")
                     df["User Query"] = df["query"].astype(str).str.slice(0, 120) + "..."
@@ -806,11 +798,11 @@ ORDER BY timestamp DESC
 
         st.markdown('</div>', unsafe_allow_html=True)
 
-        # --- FIX: Display suggestion above the input field (Not inside the placeholder) ---
+        # --- Display suggestion above the input field ---
         if st.session_state.get('suggested_prompt'):
             st.markdown(f"""
                 <div style="padding: 10px; margin-bottom: 15px; border-radius: 8px; background: rgba(59, 130, 246, 0.15); color: #93c5fd; font-weight: 600;">
-                    💡 Suggestion: {st.session_state['suggested_prompt']}
+                    💡 Suggested Query: {st.session_state['suggested_prompt']}
                 </div>
                 """, unsafe_allow_html=True)
             
@@ -825,8 +817,8 @@ ORDER BY timestamp DESC
             doc_context = ""
             full_prompt = prompt
             
-            if st.session_state.get('uploaded_doc_content'):
-                uploaded_text = st.session_state['uploaded_doc_content']
+            if st.session_state.get('uploaded_file_data'):
+                uploaded_text = st.session_state['uploaded_file_data']
                 doc_context = (
                     "\n\n***ADDITIONAL REFERENCE DOCUMENT CONTENT***:\n"
                     f"{uploaded_text}\n"
@@ -841,11 +833,12 @@ ORDER BY timestamp DESC
             with st.spinner("Analyzing legal statutes and document..."):
                 results = search_relevant_sections_semantic(prompt, db_data)
                 
+                # Pass the combined prompt (original question + doc context) to the LLM
                 response = generate_llm_response(full_prompt + doc_context, results) 
                 
                 st.session_state.messages.append({"role": "assistant", "content": response})
                 
-                # Use 'prompt' for user_q when logging
+                # Log interaction using the ORIGINAL prompt for clarity in logs
                 db.log_interaction(username, prompt, response, [s for s, _ in results])
                 st.rerun()
 
@@ -862,8 +855,24 @@ if __name__ == "__main__":
             db.create_tables(conn)
             conn.close()
 
+    # FIX: Initialize session state variables *outside* the if/else block
+    # This guarantees they exist on every run/refresh.
     if "authenticated" not in st.session_state:
         st.session_state.authenticated = False
+    if 'uploaded_file_data' not in st.session_state:
+        st.session_state.uploaded_file_data = None
+    if 'uploaded_file_name' not in st.session_state:
+        st.session_state.uploaded_file_name = None
+    if 'suggested_prompt' not in st.session_state:
+        st.session_state.suggested_prompt = None
+    if 'last_active_time' not in st.session_state:
+        st.session_state.last_active_time = time.time()
+    if 'username' not in st.session_state and st.session_state.authenticated:
+        # Emergency check for missing username if authenticated is True (should rarely happen)
+        st.session_state.authenticated = False
+        st.session_state.clear()
+        st.rerun()
+
 
     if not st.session_state.authenticated:
         show_auth_page()
